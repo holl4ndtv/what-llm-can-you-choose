@@ -36,11 +36,14 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --dev
       - name: Build index
+        env:
+          # Higher Hugging Face rate limits for the catalog calls.
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: >-
           uv run --locked python scripts/build_index.py
           --out site/index/v1
           --previous "$INDEX_URL"
-          2>&1 | tee build.log
+          2>&1 | tee build.log; exit "${PIPESTATUS[0]}"
       - name: Summarize build
         if: always()
         run: |
