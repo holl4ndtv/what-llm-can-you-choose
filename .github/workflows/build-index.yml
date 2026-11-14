@@ -1,18 +1,18 @@
 name: Build index
 
-# Builds the whichllm index daily and publishes it on GitHub Pages at
-# https://andyyyy64.github.io/whichllm/index/v1/index.json.gz. A build that
-# fails a quality gate publishes nothing, so the last good index stays live,
-# and an open issue tracks the failure.
+# Builds the index daily from the default branch and publishes it on GitHub
+# Pages at
+# https://holl4ndtv.github.io/what-llm-can-you-choose/index/v1/index.json.gz.
+# The CLI downloads that one file on a cache miss instead of fetching the
+# catalog live. A build that fails a quality gate publishes nothing, so the
+# last good index stays live, and an open issue tracks the failure. The first
+# build (no previous index yet) only skips the drop-from-previous checks.
+# Pages must use "GitHub Actions" as its source (Settings -> Pages).
 
 on:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
-    inputs:
-      ref:
-        description: Branch whose builder to run
-        default: v0.6
 
 permissions:
   contents: read
@@ -22,38 +22,25 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The builder lives on the v0.6 branch until v0.6 ships.
-  BUILDER_REF: ${{ inputs.ref || 'v0.6' }}
-  INDEX_URL: https://andyyyy64.github.io/whichllm/index/v1/index.json.gz
+  INDEX_URL: https://holl4ndtv.github.io/what-llm-can-you-choose/index/v1/index.json.gz
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ env.BUILDER_REF }}
       - name: Set up uv and Python
         uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
           python-version: "3.13"
       - name: Install dependencies
         run: uv sync --locked --dev
-      - name: Restore config.json shape cache
-        uses: actions/cache@v4
-        with:
-          path: .cache/shapes.json
-          key: index-shapes-${{ github.run_id }}
-          restore-keys: index-shapes-
       - name: Build index
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: >-
           uv run --locked python scripts/build_index.py
           --out site/index/v1
           --previous "$INDEX_URL"
-          --shape-cache .cache/shapes.json
-          | tee build.log
+          2>&1 | tee build.log
       - name: Summarize build
         if: always()
         run: |
