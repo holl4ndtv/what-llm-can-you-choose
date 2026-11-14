@@ -50,6 +50,7 @@ def upgrade_command(
         models_to_dicts,
     )
     from whichllm.models.grouper import group_models
+    from whichllm.models.index_client import load_index
     from whichllm.output.display import display_upgrade, display_upgrade_json
 
     profile = _validate_profile(profile)
@@ -68,8 +69,12 @@ def upgrade_command(
 
         progress.update(task, description="Loading models...")
         cached_data = None if refresh else load_cache()
+        # --refresh asks for live data, so it skips the prebuilt index too.
+        catalog = None if cached_data is not None or refresh else load_index()
         if cached_data is not None:
             models = dicts_to_models(cached_data)
+        elif catalog is not None:
+            models = catalog.models
         else:
             progress.update(task, description="Fetching models from HuggingFace...")
             try:
@@ -84,6 +89,11 @@ def upgrade_command(
 
         progress.update(task, description="Loading benchmark data...")
         bench_scores = None if refresh else load_benchmark_cache()
+        if bench_scores is None and not refresh:
+            if catalog is None and cached_data is not None:
+                catalog = load_index()
+            if catalog is not None and catalog.benchmark_scores:
+                bench_scores = catalog.benchmark_scores
         if bench_scores is None:
             try:
                 bench_scores = _run_async(fetch_benchmark_scores())

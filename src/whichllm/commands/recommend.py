@@ -89,6 +89,7 @@ def main_command(
         models_to_dicts,
     )
     from whichllm.models.grouper import group_models
+    from whichllm.models.index_client import load_index
     from whichllm.output.display import (
         display_hardware,
         display_json,
@@ -115,9 +116,17 @@ def main_command(
         progress.update(task, description="Loading models...")
         include_vision = _include_vision_candidates(profile)
         cached_data = None if refresh else load_cache(include_vision=include_vision)
+        # --refresh asks for live data, so it skips the prebuilt index too.
+        catalog = None
+        if cached_data is None and not refresh:
+            progress.update(task, description="Loading the model index...")
+            catalog = load_index()
         if cached_data is not None:
             models = dicts_to_models(cached_data)
             progress.update(task, description=f"Loaded {len(models)} models from cache")
+        elif catalog is not None:
+            models = catalog.models
+            progress.update(task, description=f"Loaded {len(models)} models from index")
         else:
             progress.update(task, description="Fetching models from HuggingFace...")
             try:
@@ -140,6 +149,11 @@ def main_command(
         # Step 3: Fetch benchmark scores
         progress.update(task, description="Loading benchmark data...")
         bench_scores = None if refresh else load_benchmark_cache()
+        if bench_scores is None and not refresh:
+            if catalog is None and cached_data is not None:
+                catalog = load_index()
+            if catalog is not None and catalog.benchmark_scores:
+                bench_scores = catalog.benchmark_scores
         if bench_scores is None:
             try:
                 progress.update(task, description="Fetching benchmark scores...")

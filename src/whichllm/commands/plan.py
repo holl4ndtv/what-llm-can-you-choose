@@ -34,6 +34,7 @@ def plan_command(
         models_to_dicts,
     )
     from whichllm.models.hf import fetch_model_by_id
+    from whichllm.models.index_client import load_index
     from whichllm.output.display import display_plan, display_plan_json
 
     with Progress(
@@ -45,6 +46,13 @@ def plan_command(
         task = progress.add_task("Loading models...", total=None)
         cached_data = None if refresh else load_cache()
         models = dicts_to_models(cached_data) if cached_data is not None else []
+        have_catalog = cached_data is not None
+        if not have_catalog and not refresh:
+            # --refresh asks for live data, so it skips the prebuilt index too.
+            catalog = load_index()
+            if catalog is not None:
+                models = catalog.models
+                have_catalog = True
         query_lower = model_name.lower()
         model = next((m for m in models if m.id.lower() == query_lower), None)
 
@@ -60,7 +68,7 @@ def plan_command(
                     "enough model metadata to estimate memory.[/]"
                 )
                 raise typer.Exit(code=1)
-        elif cached_data is None:
+        elif not have_catalog:
             progress.update(task, description="Fetching models from HuggingFace...")
             try:
                 report = ModelFetchReport()

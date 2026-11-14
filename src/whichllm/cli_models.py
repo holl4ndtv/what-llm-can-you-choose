@@ -41,6 +41,13 @@ def _load_models(refresh: bool, include_vision: bool = True):
     cached_data = None if refresh else load_cache()
     if cached_data is not None:
         return dicts_to_models(cached_data)
+    if not refresh:
+        # --refresh asks for live data, so it skips the prebuilt index too.
+        from whichllm.models.index_client import load_index
+
+        catalog = load_index()
+        if catalog is not None:
+            return catalog.models
     try:
         report = ModelFetchReport()
         models = _run_async(fetch_models(include_vision=include_vision, report=report))
